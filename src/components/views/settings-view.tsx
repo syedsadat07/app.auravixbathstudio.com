@@ -26,6 +26,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import BackupResetSettings from '@/components/settings/backup-reset-settings'
+import GoogleSheetsSettings from '@/components/settings/google-sheets-settings'
 
 // ---------------------------------------------------------------------------
 // Settings — SA only. GET /api/settings → {settings: Record<key,value>}
@@ -50,6 +51,11 @@ const SETTING_KEYS = [
   'bank_details',
   'upi_details',
   'terms',
+  'google_sheet_url',
+  'google_sheet_bookings_gid',
+  'google_sheet_messages_gid',
+  'google_sheet_feed_url',
+  'lead_webhook_secret',
 ] as const
 
 type SettingsMap = Partial<Record<(typeof SETTING_KEYS)[number], string>>
@@ -416,6 +422,16 @@ export default function SettingsView() {
           <p className="text-xs text-muted-foreground">Shown on every quotation PDF.</p>
         </div>
       </SectionCard>
+
+      {/* Google Sheets Lead Sync */}
+      <GoogleSheetsSettings
+        sheetUrl={form.google_sheet_url ?? ''}
+        bookingsGid={form.google_sheet_bookings_gid ?? ''}
+        messagesGid={form.google_sheet_messages_gid ?? ''}
+        feedUrl={form.google_sheet_feed_url ?? ''}
+        webhookSecret={form.lead_webhook_secret ?? ''}
+        onChange={(key, value) => set(key, value)}
+      />
 
       {/* Data Backup & Reset */}
       <BackupResetSettings />

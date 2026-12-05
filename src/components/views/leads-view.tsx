@@ -9,6 +9,8 @@ import {
   CalendarClock,
   Eye,
   FilePlus2,
+  FileSpreadsheet,
+  Loader2,
   Mail,
   MapPin,
   Navigation,
@@ -342,6 +344,7 @@ export default function LeadsView() {
   const [emailLead, setEmailLead] = useState<Lead | null>(null)
   const [rescheduleLead, setRescheduleLead] = useState<Lead | null>(null)
   const [lostLead, setLostLead] = useState<Lead | null>(null)
+  const [syncingSheet, setSyncingSheet] = useState(false)
 
   const query = useMemo(() => {
     const qs = new URLSearchParams()
@@ -358,6 +361,36 @@ export default function LeadsView() {
     isSuperAdmin ? '/api/users' : null,
     [isSuperAdmin]
   )
+
+  async function handleSyncSheet(silent = false) {
+    if (syncingSheet) return
+    setSyncingSheet(true)
+    try {
+      const res = await apiPost<{ ok: boolean; imported: number; skipped: number }>(
+        '/api/leads/sync-sheet',
+        {}
+      )
+      if (res.imported > 0) {
+        toast.success(
+          `Synced ${res.imported} new lead${res.imported === 1 ? '' : 's'} from Google Sheets`
+        )
+        await refresh()
+      } else if (!silent) {
+        toast.info('Google Sheets is already up to date (no new leads).')
+      }
+    } catch (err) {
+      if (!silent) {
+        toast.error(err instanceof Error ? err.message : 'Could not sync Google Sheets')
+      }
+    } finally {
+      setSyncingSheet(false)
+    }
+  }
+
+  useEffect(() => {
+    void handleSyncSheet(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const leads = useMemo(() => data?.leads ?? [], [data])
   const total = data?.total ?? 0
@@ -384,10 +417,25 @@ export default function LeadsView() {
             Manage your assigned site visits and potential customers.
           </p>
         </div>
-        <Button className="min-h-11 font-semibold" onClick={() => setNewOpen(true)}>
-          <Plus className="size-4" />
-          New Lead
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            className="min-h-11 gap-2 font-semibold"
+            onClick={() => void handleSyncSheet(false)}
+            disabled={syncingSheet}
+          >
+            {syncingSheet ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="size-4 text-emerald-600" />
+            )}
+            {syncingSheet ? 'Syncing…' : 'Sync Google Sheet'}
+          </Button>
+          <Button className="min-h-11 font-semibold" onClick={() => setNewOpen(true)}>
+            <Plus className="size-4" />
+            New Lead
+          </Button>
+        </div>
       </div>
 
       {/* Search */}
