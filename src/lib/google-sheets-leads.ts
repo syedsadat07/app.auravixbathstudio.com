@@ -283,6 +283,39 @@ export async function importNormalizedLeads(
   items: NormalizedSheetLead[],
   actorUser?: { id: string; name: string; role: string } | null
 ): Promise<SyncSheetResult> {
+  if (items.length === 0) return { imported: 0, skipped: 0, createdLeads: [] }
+
+  // Fast path: load the leads that could match in ONE query and drop rows that
+  // were already imported in memory. Every sheet row used to cost a DB round
+  // trip on every sync; now only genuinely new rows reach the database.
+  const existing = await db.lead.findMany({
+    where: {
+      OR: [
+        { createdAt: { in: items.map((i) => i.createdAt) } },
+        { source: { in: ['Website Booking', 'Website Message'] } },
+      ],
+    },
+    select: { notes: true, createdAt: true, customer: { select: { name: true } } },
+  })
+  const nameTimeKey = (name: string, at: Date) => `${name.trim().toLowerCase()}|${at.getTime()}`
+  const knownNameTime = new Set(existing.map((l) => nameTimeKey(l.customer.name, l.createdAt)))
+  const knownNotes = existing.map((l) => l.notes ?? '').join('\n')
+
+  let skipped = 0
+  const candidates: NormalizedSheetLead[] = []
+  for (const item of items) {
+    const key = nameTimeKey(item.name, item.createdAt)
+    if (knownNameTime.has(key) || knownNotes.includes(item.dedupeKey)) {
+      skipped++
+      continue
+    }
+    knownNameTime.add(key) // also collapses duplicate rows within the same batch
+    candidates.push(item)
+  }
+
+  const createdLeads: SyncSheetResult['createdLeads'] = []
+  if (candidates.length === 0) return { imported: 0, skipped, createdLeads }
+
   const defaultAdmin =
     actorUser ??
     (await db.user.findFirst({
@@ -291,10 +324,7 @@ export async function importNormalizedLeads(
       select: { id: true, name: true, role: true },
     }))
 
-  let skipped = 0
-  const createdLeads: SyncSheetResult['createdLeads'] = []
-
-  for (const item of items) {
+  for (const item of candidates) {
     const cleanPhone = item.phone.replace(/\s+/g, '')
     const dup = await db.lead.findFirst({
       where: {
@@ -416,8 +446,44 @@ async function fetchCsvText(url: string): Promise<string> {
   return text
 }
 
+// One sync at a time per server process: callers that arrive while a sync is
+// running share its result, and background polls within MIN_POLL_GAP_MS of
+// the last finished sync are answered without re-downloading the sheet.
+const MIN_POLL_GAP_MS = 5_000
+const syncState = globalThis as unknown as {
+  __sheetSyncInflight?: Promise<SyncSheetResult> | null
+  __sheetSyncLastAt?: number
+}
+
 /** Pulls Bookings & Messages from a configured Apps Script JSON feed URL or public Google Sheet CSV export. */
 export async function syncLeadsFromGoogleSheet(
+  actorUser?: { id: string; name: string; role: string } | null,
+  opts: { force?: boolean } = {}
+): Promise<SyncSheetResult> {
+  if (syncState.__sheetSyncInflight) return syncState.__sheetSyncInflight
+  if (!opts.force && Date.now() - (syncState.__sheetSyncLastAt ?? 0) < MIN_POLL_GAP_MS) {
+    return { imported: 0, skipped: 0, createdLeads: [] }
+  }
+  const run = runSheetSync(actorUser).finally(() => {
+    syncState.__sheetSyncInflight = null
+    syncState.__sheetSyncLastAt = Date.now()
+  })
+  syncState.__sheetSyncInflight = run
+  return run
+}
+
+/** Serialises any lead import (webhook or sheet pull) so two can't insert the same row at once. */
+let importChain: Promise<unknown> = Promise.resolve()
+export function importNormalizedLeadsSerial(
+  items: NormalizedSheetLead[],
+  actorUser?: { id: string; name: string; role: string } | null
+): Promise<SyncSheetResult> {
+  const next = importChain.then(() => importNormalizedLeads(items, actorUser))
+  importChain = next.catch(() => undefined)
+  return next
+}
+
+async function runSheetSync(
   actorUser?: { id: string; name: string; role: string } | null
 ): Promise<SyncSheetResult> {
   const rows = await db.setting.findMany({
@@ -455,7 +521,7 @@ export async function syncLeadsFromGoogleSheet(
       const n = normalizeMessageRow(m)
       if (n) items.push(n)
     }
-    return importNormalizedLeads(items, actorUser)
+    return importNormalizedLeadsSerial(items, actorUser)
   }
 
   const sheetUrl = (map.google_sheet_url ?? '').trim() || DEFAULT_SHEET_URL
@@ -467,27 +533,26 @@ export async function syncLeadsFromGoogleSheet(
   const bookingsGid = (map.google_sheet_bookings_gid ?? '').trim() || '0'
   const messagesGid = (map.google_sheet_messages_gid ?? '').trim() || '129801561'
 
-  const bookingsCsv = await fetchCsvText(
-    `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(bookingsGid)}`
-  )
+  const csvUrl = (gid: string) =>
+    `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(gid)}`
+
+  // Download both tabs at the same time.
+  const [bookingsCsv, messagesCsv] = await Promise.all([
+    fetchCsvText(csvUrl(bookingsGid)),
+    // Optional second tab; ignore if its gid is absent or fails
+    messagesGid ? fetchCsvText(csvUrl(messagesGid)).catch(() => null) : Promise.resolve(null),
+  ])
+
   for (const row of rowsToObjects(parseCsv(bookingsCsv))) {
     const n = normalizeBookingRow(row)
     if (n) items.push(n)
   }
-
-  if (messagesGid) {
-    try {
-      const messagesCsv = await fetchCsvText(
-        `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(messagesGid)}`
-      )
-      for (const row of rowsToObjects(parseCsv(messagesCsv))) {
-        const n = normalizeMessageRow(row)
-        if (n) items.push(n)
-      }
-    } catch {
-      // Optional second tab; ignore if tab gid is absent
+  if (messagesCsv) {
+    for (const row of rowsToObjects(parseCsv(messagesCsv))) {
+      const n = normalizeMessageRow(row)
+      if (n) items.push(n)
     }
   }
 
-  return importNormalizedLeads(items, actorUser)
+  return importNormalizedLeadsSerial(items, actorUser)
 }

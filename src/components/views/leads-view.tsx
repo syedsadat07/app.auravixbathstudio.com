@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   AlertCircle,
@@ -105,6 +105,8 @@ interface UserOption {
 type LeadTab = 'scheduled' | 'done' | 'all' | 'closed_lost'
 
 const PAGE_SIZE = 10
+/** How often the open Leads page checks Google Sheets for new bookings. */
+const SHEET_POLL_MS = 15_000
 
 const TABS: { value: LeadTab; label: string }[] = [
   { value: 'scheduled', label: 'Scheduled' },
@@ -362,34 +364,56 @@ export default function LeadsView() {
     [isSuperAdmin]
   )
 
+  const syncInFlight = useRef(false)
+
   async function handleSyncSheet(silent = false) {
-    if (syncingSheet) return
-    setSyncingSheet(true)
+    if (syncInFlight.current) return
+    syncInFlight.current = true
+    // Background polls stay invisible; only the manual button shows a spinner.
+    if (!silent) setSyncingSheet(true)
     try {
       const res = await apiPost<{ ok: boolean; imported: number; skipped: number }>(
         '/api/leads/sync-sheet',
-        {}
+        { force: !silent }
       )
       if (res.imported > 0) {
         toast.success(
-          `Synced ${res.imported} new lead${res.imported === 1 ? '' : 's'} from Google Sheets`
+          `${res.imported} new lead${res.imported === 1 ? '' : 's'} from Google Sheets`
         )
-        await refresh()
       } else if (!silent) {
         toast.info('Google Sheets is already up to date (no new leads).')
       }
+      // Always refresh quietly: also picks up leads the webhook added meanwhile.
+      if (res.imported > 0 || silent) await refresh({ silent: true })
     } catch (err) {
       if (!silent) {
         toast.error(err instanceof Error ? err.message : 'Could not sync Google Sheets')
       }
     } finally {
-      setSyncingSheet(false)
+      syncInFlight.current = false
+      if (!silent) setSyncingSheet(false)
     }
   }
 
+  // Live updates: check now, every SHEET_POLL_MS while this tab is visible,
+  // and right away when the user comes back to the tab.
+  const syncRef = useRef(handleSyncSheet)
   useEffect(() => {
-    void handleSyncSheet(true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    syncRef.current = handleSyncSheet
+  })
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') void syncRef.current(true)
+    }
+    tick()
+    const id = window.setInterval(tick, SHEET_POLL_MS)
+    document.addEventListener('visibilitychange', tick)
+    window.addEventListener('focus', tick)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+      window.removeEventListener('focus', tick)
+    }
   }, [])
 
   const leads = useMemo(() => data?.leads ?? [], [data])

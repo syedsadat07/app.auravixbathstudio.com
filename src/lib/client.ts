@@ -53,7 +53,8 @@ export interface UseApiState<T> {
   data: T | null
   error: string | null
   loading: boolean
-  refresh: () => Promise<void>
+  /** Pass { silent: true } to re-fetch without toggling loading (no flicker). */
+  refresh: (opts?: { silent?: boolean }) => Promise<void>
   setData: React.Dispatch<React.SetStateAction<T | null>>
 }
 
@@ -73,24 +74,28 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): UseApiStat
     }
   }, [])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent === true
     const p = pathRef.current
     if (!p) {
       setLoading(false)
       return
     }
-    setLoading(true)
-    setError(null)
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const result = await apiGet<T>(p)
       if (mounted.current) setData(result)
     } catch (e) {
-      if (mounted.current) {
+      // A failed background refresh keeps the current data on screen.
+      if (mounted.current && !silent) {
         setError(e instanceof Error ? e.message : 'Failed to load')
         setData(null)
       }
     } finally {
-      if (mounted.current) setLoading(false)
+      if (mounted.current && !silent) setLoading(false)
     }
   }, [])
 

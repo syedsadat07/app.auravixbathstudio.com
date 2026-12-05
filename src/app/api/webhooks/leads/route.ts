@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { ApiError, jsonError } from '@/lib/auth'
 import {
-  importNormalizedLeads,
+  importNormalizedLeadsSerial,
   normalizeBookingRow,
   normalizeMessageRow,
   type NormalizedSheetLead,
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, imported: 0, skipped: 0, createdLeads: [] })
     }
 
-    const result = await importNormalizedLeads(items)
+    const result = await importNormalizedLeadsSerial(items)
     return NextResponse.json({ ok: true, ...result }, { status: result.imported > 0 ? 201 : 200 })
   } catch (e) {
     return jsonError(e)
