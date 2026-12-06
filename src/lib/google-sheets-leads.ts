@@ -87,26 +87,65 @@ const MONTHS: Record<string, number> = {
   dec: 11, december: 11,
 }
 
-/** Parses IST timestamps like "05 Dec 2026, 8:42 pm" into UTC Date. */
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000
+
+function toUtcFromIST(
+  year: number,
+  month: number,
+  day: number,
+  hourRaw?: string,
+  minRaw?: string,
+  secRaw?: string,
+  ampmRaw?: string
+): Date {
+  let hour = hourRaw ? Number(hourRaw) : 9
+  const min = minRaw ? Number(minRaw) : 0
+  const sec = secRaw ? Number(secRaw) : 0
+  const ampm = ampmRaw?.toLowerCase()
+  if (ampm === 'pm' && hour < 12) hour += 12
+  if (ampm === 'am' && hour === 12) hour = 0
+  return new Date(Date.UTC(year, month, day, hour, min, sec) - IST_OFFSET_MS)
+}
+
+/**
+ * Parses IST timestamps such as:
+ * - "05 Dec 2026, 8:42 pm" or "06 Dec 2026, 11:00:20 am"
+ * - "06/12/2026 11:00:20" or "06/12/2026, 11:00 am" (en_GB DD/MM/YYYY)
+ * - ISO timestamps
+ */
 export function parseSheetTimestampIST(raw?: string | null): Date | null {
   if (!raw) return null
   const s = raw.trim()
   if (!s) return null
 
-  const m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:,\s*(\d{1,2}):(\d{2})\s*(am|pm))?$/i.exec(s)
-  if (m) {
-    const day = Number(m[1])
-    const month = MONTHS[m[2].toLowerCase()]
-    const year = Number(m[3])
+  const textMonth =
+    /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:,?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i.exec(s)
+  if (textMonth) {
+    const day = Number(textMonth[1])
+    const month = MONTHS[textMonth[2].toLowerCase()]
+    const year = Number(textMonth[3])
     if (month !== undefined) {
-      let hour = m[4] ? Number(m[4]) : 9
-      const min = m[5] ? Number(m[5]) : 0
-      const ampm = m[6]?.toLowerCase()
-      if (ampm === 'pm' && hour < 12) hour += 12
-      if (ampm === 'am' && hour === 12) hour = 0
-      // Convert IST (+05:30) to UTC milliseconds
-      const utcMs = Date.UTC(year, month, day, hour, min, 0) - (5 * 60 + 30) * 60 * 1000
-      return new Date(utcMs)
+      return toUtcFromIST(
+        year,
+        month,
+        day,
+        textMonth[4],
+        textMonth[5],
+        textMonth[6],
+        textMonth[7]
+      )
+    }
+  }
+
+  // Strictly DD/MM/YYYY or DD-MM-YYYY (Google Sheet locale is en_GB / Asia/Calcutta)
+  const dmy =
+    /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:,?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i.exec(s)
+  if (dmy) {
+    const day = Number(dmy[1])
+    const month = Number(dmy[2]) - 1
+    const year = Number(dmy[3])
+    if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
+      return toUtcFromIST(year, month, day, dmy[4], dmy[5], dmy[6], dmy[7])
     }
   }
 

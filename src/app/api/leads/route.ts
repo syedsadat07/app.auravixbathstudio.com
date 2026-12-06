@@ -100,7 +100,7 @@ export async function GET(request: NextRequest) {
       db.lead.count({ where }),
       db.lead.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { leadNumber: 'desc' }],
         include: {
           customer: {
             select: {
