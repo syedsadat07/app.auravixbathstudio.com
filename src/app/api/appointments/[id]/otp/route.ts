@@ -34,7 +34,12 @@ export async function POST(req: NextRequest, context: RouteContext) {
           otpCode,
           otpVerified: false,
           checkInTime: new Date(),
+          adminId: user.id,
         },
+      })
+      await db.lead.update({
+        where: { id: appointment.leadId },
+        data: { assignedAdminId: user.id },
       })
 
       await audit(
@@ -64,15 +69,21 @@ export async function POST(req: NextRequest, context: RouteContext) {
           otpVerified: true,
           otpVerifiedAt: new Date(),
           status: 'DONE',
+          adminId: user.id,
           visitNotes: visitNotes?.trim() || appointment.notes,
         },
       })
 
-      // Also advance lead status to MEETING_DONE if currently in consultation/scheduled
+      // Advance lead status to MEETING_DONE and assign adviser when admin verifies at site
       if (['NEW', 'CONTACTED', 'CONSULTATION_SCHEDULED'].includes(appointment.lead.status)) {
         await db.lead.update({
           where: { id: appointment.leadId },
-          data: { status: 'MEETING_DONE' },
+          data: { status: 'MEETING_DONE', assignedAdminId: user.id },
+        })
+      } else {
+        await db.lead.update({
+          where: { id: appointment.leadId },
+          data: { assignedAdminId: user.id },
         })
       }
 

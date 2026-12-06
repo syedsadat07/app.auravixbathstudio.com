@@ -65,14 +65,20 @@ export async function PATCH(
       data.scheduledAt = parsed
     }
 
-    // DONE → advance the lead to MEETING_DONE (only from an earlier stage)
-    if (
-      body?.status === 'DONE' &&
-      ['NEW', 'CONTACTED', 'CONSULTATION_SCHEDULED'].includes(appt.lead.status)
-    ) {
+    if (Object.keys(data).length > 0) {
+      await db.appointment.update({ where: { id }, data })
+    }
+
+    // DONE → advance the lead to MEETING_DONE and assign the visiting admin
+    if (body?.status === 'DONE') {
       await db.lead.update({
         where: { id: appt.lead.id },
-        data: { status: 'MEETING_DONE' },
+        data: {
+          assignedAdminId: user.id,
+          ...(['NEW', 'CONTACTED', 'CONSULTATION_SCHEDULED'].includes(appt.lead.status)
+            ? { status: 'MEETING_DONE' }
+            : {}),
+        },
       })
     }
 

@@ -230,7 +230,7 @@ export function normalizeBookingRow(row: Record<string, string>): NormalizedShee
     address,
     city,
     source: 'Website Booking',
-    status: appointmentDate ? 'CONSULTATION_SCHEDULED' : 'NEW',
+    status: 'NEW',
     appointmentDate,
     createdAt,
     notes: noteParts.join(' | '),
@@ -376,7 +376,7 @@ export async function importNormalizedLeads(
       data: {
         leadNumber,
         customerId: customer.id,
-        assignedAdminId: defaultAdmin?.id ?? null,
+        assignedAdminId: null,
         status: item.status,
         source: item.source,
         notes: item.notes || null,
@@ -386,7 +386,7 @@ export async function importNormalizedLeads(
           ? {
               create: {
                 scheduledAt: item.appointmentDate,
-                adminId: defaultAdmin?.id ?? null,
+                adminId: null,
                 status: 'SCHEDULED',
                 notes: item.appointmentNotes ?? 'Website booking',
               },

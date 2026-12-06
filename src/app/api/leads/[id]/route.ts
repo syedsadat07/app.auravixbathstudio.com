@@ -183,6 +183,15 @@ export async function PATCH(
       }
       newStatus = body.status
       data.status = body.status
+      if (
+        ['MEETING_DONE', 'QUOTE_PREPARING', 'QUOTE_SHARED', 'FOLLOW_UP', 'CONVERTED'].includes(
+          body.status
+        ) &&
+        data.assignedAdminId === undefined &&
+        !lead.assignedAdminId
+      ) {
+        data.assignedAdminId = user.id
+      }
     }
 
     if (body?.lostReason !== undefined) {

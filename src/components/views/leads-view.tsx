@@ -109,11 +109,19 @@ const PAGE_SIZE = 10
 const SHEET_POLL_MS = 15_000
 
 const TABS: { value: LeadTab; label: string }[] = [
+  { value: 'all', label: 'All' },
   { value: 'scheduled', label: 'Scheduled' },
   { value: 'done', label: 'Done' },
-  { value: 'all', label: 'All' },
   { value: 'closed_lost', label: 'Closed Lost' },
 ]
+
+const ADVISER_VISIBLE_STATUSES = new Set([
+  'MEETING_DONE',
+  'QUOTE_PREPARING',
+  'QUOTE_SHARED',
+  'FOLLOW_UP',
+  'CONVERTED',
+])
 
 const EMPTY_MESSAGES: Record<LeadTab, { title: string; body: string }> = {
   scheduled: {
@@ -239,7 +247,7 @@ function LeadCard({ lead, tab, onEditEmail, onReschedule, onLost }: LeadCardProp
         <div className="flex items-start gap-2.5">
           <CalendarClock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <span className="text-foreground">
-            {lead.appointmentDate ? fmtDateTime(lead.appointmentDate) : 'No appointment scheduled'}
+            {lead.appointmentDate ? fmtDateTime(lead.appointmentDate) : 'No slot requested'}
           </span>
         </div>
         <div className="flex items-center gap-2.5">
@@ -248,15 +256,15 @@ function LeadCard({ lead, tab, onEditEmail, onReschedule, onLost }: LeadCardProp
             Created: <span className="font-medium text-foreground">{fmtDate(lead.createdAt)}</span>
           </span>
         </div>
-        <div className="flex items-center gap-2.5">
-          <User className="size-4 shrink-0 text-muted-foreground" />
-          <span className="text-muted-foreground">
-            Adviser:{' '}
-            <span className="font-medium text-foreground">
-              {lead.assignedAdmin?.name ?? 'Unassigned'}
+        {lead.assignedAdmin && (activeQuote !== null || ADVISER_VISIBLE_STATUSES.has(lead.status)) && (
+          <div className="flex items-center gap-2.5">
+            <User className="size-4 shrink-0 text-muted-foreground" />
+            <span className="text-muted-foreground">
+              Adviser:{' '}
+              <span className="font-medium text-foreground">{lead.assignedAdmin.name}</span>
             </span>
-          </span>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Actions */}
@@ -279,7 +287,7 @@ function LeadCard({ lead, tab, onEditEmail, onReschedule, onLost }: LeadCardProp
           <FilePlus2 className="size-4" />
           New Quote
         </Button>
-        {lead.status === 'CONSULTATION_SCHEDULED' && (
+        {lead.status !== 'CLOSED_LOST' && lead.status !== 'CONVERTED' && (
           <>
             <Button
               variant="outline"
@@ -334,7 +342,7 @@ export default function LeadsView() {
 
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounced(search)
-  const [tab, setTab] = useState<LeadTab>('scheduled')
+  const [tab, setTab] = useState<LeadTab>('all')
   const [adviserId, setAdviserId] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')

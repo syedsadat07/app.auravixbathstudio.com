@@ -173,6 +173,23 @@ export async function POST(req: Request) {
     }
     if (!quotation || !version) throw new ApiError(500, 'Could not allocate a quotation number.')
 
+    if (leadId) {
+      const linkedLead = await db.lead.findUnique({ where: { id: leadId }, select: { status: true } })
+      const nextLeadStatus =
+        linkedLead && ['NEW', 'CONTACTED', 'CONSULTATION_SCHEDULED', 'MEETING_DONE'].includes(linkedLead.status)
+          ? version.status === 'PUBLISHED'
+            ? 'QUOTE_SHARED'
+            : 'QUOTE_PREPARING'
+          : undefined
+      await db.lead.update({
+        where: { id: leadId },
+        data: {
+          assignedAdminId: user.id,
+          ...(nextLeadStatus ? { status: nextLeadStatus } : {}),
+        },
+      })
+    }
+
     await audit(user, 'QUOTE_CREATE', 'QUOTATION', quotation.id, `Created ${quotation.quotationNumber}`)
     if (version.status === 'PUBLISHED') {
       await audit(user, 'QUOTE_PUBLISH', 'QUOTATION', quotation.id, `Published ${quotation.quotationNumber} V${version.versionNumber}`)

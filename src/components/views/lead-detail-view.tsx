@@ -366,12 +366,18 @@ export default function LeadDetailView() {
               Created: <span className="font-medium">{fmtDate(lead.createdAt)}</span>
             </span>
           </div>
-          <div className="flex items-center gap-2.5">
-            <User className="size-4 shrink-0 text-muted-foreground" />
-            <span>
-              Adviser: <span className="font-medium">{lead.assignedAdmin?.name ?? 'Unassigned'}</span>
-            </span>
-          </div>
+          {lead.assignedAdmin &&
+            (lead.quotations.length > 0 ||
+              ['MEETING_DONE', 'QUOTE_PREPARING', 'QUOTE_SHARED', 'FOLLOW_UP', 'CONVERTED'].includes(
+                lead.status
+              )) && (
+              <div className="flex items-center gap-2.5">
+                <User className="size-4 shrink-0 text-muted-foreground" />
+                <span>
+                  Adviser: <span className="font-medium">{lead.assignedAdmin.name}</span>
+                </span>
+              </div>
+            )}
           {lead.appointmentDate && (
             <div className="flex items-center gap-2.5">
               <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
