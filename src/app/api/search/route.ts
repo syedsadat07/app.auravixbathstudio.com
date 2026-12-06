@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(EMPTY)
     }
 
-    const leadScope = sa ? {} : { assignedAdminId: user.id }
+    const leadScope = {}
     const quoteScope = sa ? {} : { createdById: user.id }
 
     const [leads, customers, quotations, admins, materials] = await Promise.all([

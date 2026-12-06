@@ -10,18 +10,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const search = searchParams.get('search')?.trim() ?? ''
 
-    // Admins: only customers that have at least one lead assigned to them
-    let scopedCustomerIds: string[] | null = null
-    if (!isSuperAdmin(user)) {
-      const ownLeads = await db.lead.findMany({
-        where: { assignedAdminId: user.id },
-        select: { customerId: true },
-      })
-      scopedCustomerIds = Array.from(new Set(ownLeads.map((l) => l.customerId)))
-    }
-
     const where: Prisma.CustomerWhereInput = {}
-    if (scopedCustomerIds) where.id = { in: scopedCustomerIds }
     if (search) {
       where.OR = [
         { name: { contains: search } },
@@ -37,9 +26,7 @@ export async function GET(request: NextRequest) {
 
     const customerIds = customers.map((c) => c.id)
 
-    const leadCountScope: Prisma.LeadWhereInput = isSuperAdmin(user)
-      ? { customerId: { in: customerIds } }
-      : { customerId: { in: customerIds }, assignedAdminId: user.id }
+    const leadCountScope: Prisma.LeadWhereInput = { customerId: { in: customerIds } }
 
     const quoteCountScope: Prisma.QuotationWhereInput = isSuperAdmin(user)
       ? { customerId: { in: customerIds } }

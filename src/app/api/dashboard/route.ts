@@ -14,7 +14,7 @@ export async function GET(_req: NextRequest) {
   try {
     const user = await requireUser()
     const sa = isSuperAdmin(user)
-    const leadScope = sa ? {} : { assignedAdminId: user.id }
+    const leadScope = {}
     const quoteScope = sa ? {} : { createdById: user.id }
 
     const now = new Date()

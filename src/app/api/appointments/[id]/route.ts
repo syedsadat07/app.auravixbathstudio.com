@@ -44,9 +44,6 @@ export async function PATCH(
       },
     })
     if (!appt) throw new ApiError(404, 'Appointment not found')
-    if (!isSuperAdmin(user) && appt.lead.assignedAdminId !== user.id) {
-      throw new ApiError(403, 'You do not have access to this appointment')
-    }
 
     const body = await readJson<UpdateAppointmentBody>(request)
 

@@ -123,11 +123,8 @@ export async function GET(
     const user = await requireUser()
     const { id } = await params
 
-    const existing = await db.lead.findUnique({ where: { id }, select: { assignedAdminId: true } })
+    const existing = await db.lead.findUnique({ where: { id }, select: { id: true } })
     if (!existing) throw new ApiError(404, 'Lead not found')
-    if (!isSuperAdmin(user) && existing.assignedAdminId !== user.id) {
-      throw new ApiError(403, 'You do not have access to this lead')
-    }
 
     const lead = await fetchFullLead(id)
     if (!lead) throw new ApiError(404, 'Lead not found')
@@ -158,9 +155,6 @@ export async function PATCH(
       include: { customer: { select: { name: true } } },
     })
     if (!lead) throw new ApiError(404, 'Lead not found')
-    if (!isSuperAdmin(user) && lead.assignedAdminId !== user.id) {
-      throw new ApiError(403, 'You do not have access to this lead')
-    }
 
     const body = await readJson<UpdateLeadBody>(request)
 

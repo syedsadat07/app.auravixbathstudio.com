@@ -38,9 +38,6 @@ export async function POST(
       select: { id: true, leadNumber: true, assignedAdminId: true },
     })
     if (!lead) throw new ApiError(404, 'Lead not found')
-    if (!isSuperAdmin(user) && lead.assignedAdminId !== user.id) {
-      throw new ApiError(403, 'You do not have access to this lead')
-    }
 
     const body = await readJson<ScheduleAppointmentBody>(request)
     if (!body?.scheduledAt) throw new ApiError(400, 'scheduledAt is required')

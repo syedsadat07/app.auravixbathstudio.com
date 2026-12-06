@@ -110,14 +110,11 @@ async function resolveCustomer(payload: QuotePayload) {
   })
 }
 
-/** Validate a linked lead: must exist; admins only on their own leads. */
-async function resolveLeadId(payload: QuotePayload, user: AuthUser): Promise<string | null> {
+/** Validate a linked lead: must exist. */
+async function resolveLeadId(payload: QuotePayload, _user: AuthUser): Promise<string | null> {
   if (typeof payload.leadId !== 'string' || !payload.leadId) return null
   const lead = await db.lead.findUnique({ where: { id: payload.leadId } })
   if (!lead) throw new ApiError(404, 'The linked lead was not found.')
-  if (user.role !== 'SUPER_ADMIN' && lead.assignedAdminId !== user.id) {
-    throw new ApiError(403, 'This lead is not assigned to you.')
-  }
   return lead.id
 }
 

@@ -67,11 +67,10 @@ export async function GET(request: NextRequest) {
     }
     // 'all' (or anything else) → no status filter
 
-    // RBAC scoping: admins ALWAYS see only their own leads.
-    if (!isSuperAdmin(user) || mine) {
+    // Scope: show all leads to both Admins and Super Admins unless ?mine=1 or adviserId is specified.
+    if (mine) {
       where.assignedAdminId = user.id
     } else if (adviserId) {
-      // Super Admin only filter
       where.assignedAdminId = adviserId
     }
 

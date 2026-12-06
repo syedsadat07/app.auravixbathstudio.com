@@ -14,18 +14,7 @@ export async function GET(
     const customer = await db.customer.findUnique({ where: { id } })
     if (!customer) throw new ApiError(404, 'Customer not found')
 
-    // Admin scope check via leads: must have at least one lead assigned to them
-    if (!isSuperAdmin(user)) {
-      const ownLead = await db.lead.findFirst({
-        where: { customerId: id, assignedAdminId: user.id },
-        select: { id: true },
-      })
-      if (!ownLead) throw new ApiError(404, 'Customer not found')
-    }
-
-    const leadWhere: Prisma.LeadWhereInput = isSuperAdmin(user)
-      ? { customerId: id }
-      : { customerId: id, assignedAdminId: user.id }
+    const leadWhere: Prisma.LeadWhereInput = { customerId: id }
 
     const quoteWhere: Prisma.QuotationWhereInput = isSuperAdmin(user)
       ? { customerId: id }

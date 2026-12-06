@@ -38,10 +38,6 @@ export async function GET(request: NextRequest) {
     const dayEnd = new Date(baseDay.getFullYear(), baseDay.getMonth(), baseDay.getDate() + 1)
 
     const baseWhere: Prisma.AppointmentWhereInput = {}
-    // Admins: only appointments of their own leads
-    if (!isSuperAdmin(user)) {
-      baseWhere.lead = { assignedAdminId: user.id }
-    }
 
     const where: Prisma.AppointmentWhereInput = { ...baseWhere }
     let orderBy: Prisma.AppointmentOrderByWithRelationInput = { scheduledAt: 'desc' }
